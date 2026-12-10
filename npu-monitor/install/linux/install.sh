@@ -34,6 +34,12 @@ die()  { printf '\033[1;31m[FAIL]\033[0m %s\n' "$*"; exit 1; }
 say "3C ITS AI PC Health Checker - installing into $APP_DIR"
 [[ -f "$APP_DIR/run.py" && -f "$APP_DIR/requirements.txt" ]] || die "run.py / requirements.txt not found in $APP_DIR"
 [[ $SERVICE -eq 1 && $EUID -ne 0 ]] && die "--service needs root: re-run with sudo"
+if grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null || [[ -n "${WSL_DISTRO_NAME:-}" ]]; then
+  warn "This is Ubuntu inside WSL (a virtual machine). The NPU, battery, camera and the laptop's make/model/serial are"
+  warn "not visible here, and other machines cannot reach it. Install the Windows version on Windows instead:"
+  warn "  powershell -ExecutionPolicy Bypass -File .\\install\\windows\\install.ps1 -Service -Network"
+  [[ "${ALLOW_WSL:-0}" == "1" ]] || die "Stopping. (Set ALLOW_WSL=1 to install inside WSL anyway, e.g. for a demo.)"
+fi
 
 # --- 1. Python -------------------------------------------------------------------------------
 if [[ -z "$PYTHON" ]]; then

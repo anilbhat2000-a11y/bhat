@@ -100,6 +100,10 @@ def main() -> int:
                 "Works, but Windows 11 23H2+ is recommended: NPU drivers and Task Manager NPU counters need it.")
         else:
             add("FAIL", "Operating system", f"Windows build {build}", "Update to Windows 10 22H2 or Windows 11.")
+    elif sys.platform.startswith("linux") and ("microsoft" in platform.release().lower() or os.environ.get("WSL_DISTRO_NAME")):
+        add("FAIL", "Operating system", f"Ubuntu inside WSL (Windows Subsystem for Linux), kernel {platform.release()}",
+            "WSL is a virtual machine: the NPU, battery, camera and the laptop's make/model/serial are not visible, and other "
+            "machines cannot reach it. Install the Windows version on Windows instead: install\\windows\\install.ps1 -Service -Network")
     elif sys.platform.startswith("linux"):
         rel = platform.release()
         try:
