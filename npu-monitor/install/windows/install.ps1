@@ -31,6 +31,16 @@ $RuleName = "3C ITS AI PC Health Checker"
 function Say($m)  { Write-Host "`n==> $m" -ForegroundColor Green }
 function Warn($m) { Write-Host "[WARN] $m" -ForegroundColor Yellow }
 function Die($m)  { Write-Host "[FAIL] $m" -ForegroundColor Red; exit 1 }
+# Run a program and return its trimmed output, or $null if it fails. Windows PowerShell 5.1 turns any
+# stderr text into a terminating error under "Stop", so probes must run with errors tolerated.
+function Invoke-Quiet([string]$exe, [string[]]$argv) {
+  $old = $ErrorActionPreference; $ErrorActionPreference = "Continue"
+  try {
+    $out = & $exe @argv 2>$null
+    if ($LASTEXITCODE -eq 0 -and $out) { return ($out | Out-String).Trim() }
+  } catch { } finally { $ErrorActionPreference = $old }
+  return $null
+}
 function IsAdmin  { ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) }
 
 Say "3C ITS AI PC Health Checker - installing into $AppDir"
@@ -44,14 +54,17 @@ if (-not $Python) {
   $cands = @()
   if (Get-Command py -ErrorAction SilentlyContinue) {
     foreach ($v in "3.12", "3.11", "3.13") {
-      $p = (& py "-$v" -c "import sys;print(sys.executable)" 2>$null)
-      if ($LASTEXITCODE -eq 0 -and $p) { $cands += $p.Trim() }
+      $p = Invoke-Quiet "py" @("-$v", "-c", "import sys;print(sys.executable)")
+      if ($p) { $cands += $p }
     }
   }
   $cmd = Get-Command python -ErrorAction SilentlyContinue
   if ($cmd -and $cmd.Source -notmatch "WindowsApps") { $cands += $cmd.Source }
   if ($cands.Count -eq 0) {
-    Die "Python 3.12 (64-bit$(if ($isArm) {', ARM64'})) not found. Install it from https://www.python.org/downloads/windows/ and tick 'Add python.exe to PATH', then run this again."
+    Die ("Python 3.12 (64-bit$(if ($isArm) {', ARM64'})) is not installed. Install it with:`n" +
+         "    winget install -e --id Python.Python.3.12 --scope machine`n" +
+         "  (or from https://www.python.org/downloads/windows/ - tick 'Add python.exe to PATH'),`n" +
+         "  then CLOSE this window, open a new Administrator terminal and run this installer again.")
   }
   $Python = $cands[0]
 }
@@ -66,7 +79,7 @@ if ($isArm -and $pyArch -ne "ARM64") { Die "This is a Snapdragon (ARM64) PC: ins
 # AMD Ryzen AI: the NPU-enabled onnxruntime (Vitis AI EP) lives in AMD's Ryzen AI Python environment.
 # Reuse its packages (--system-site-packages) and do not install the plain onnxruntime over it.
 $isRyzenAI = $cpu -match "Ryzen AI|Ryzen [3579] (PRO )?[78]\d40"
-$amdEnv = $isRyzenAI -and ((& $Python -c "import onnxruntime as o;print('VitisAIExecutionProvider' in o.get_available_providers())" 2>$null) -eq "True")
+$amdEnv = $isRyzenAI -and ((Invoke-Quiet $Python @("-c", "import onnxruntime as o;print('VitisAIExecutionProvider' in o.get_available_providers())")) -eq "True")
 $Venv = Join-Path $AppDir ".venv"
 $Py = Join-Path $Venv "Scripts\python.exe"
 if (-not (Test-Path $Py)) {
